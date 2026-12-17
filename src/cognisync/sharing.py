@@ -135,11 +135,20 @@ def bind_shared_control_plane_url(
     workspace: "Workspace",
     url: str,
     actor_id: str = DEFAULT_LOCAL_OPERATOR_ID,
+    allow_hosted_risk: bool = False,
 ) -> Dict[str, object]:
-    require_access_role(workspace, actor_id, OPERATOR_ACTION_ROLES, "bind a shared control-plane URL")
+    from cognisync.hosted_hardening import enforce_hosted_action_preflight
+
+    actor = require_access_role(workspace, actor_id, OPERATOR_ACTION_ROLES, "bind a shared control-plane URL")
     normalized_url = url.strip()
     if not normalized_url:
         raise SharingError("A control-plane URL is required.")
+    preflight = enforce_hosted_action_preflight(
+        workspace,
+        "bind_control_plane",
+        {"url": normalized_url},
+        allow_hosted_risk=allow_hosted_risk,
+    )
     payload = ensure_shared_workspace_manifest(workspace)
     _validate_control_plane_url_against_policy(
         normalized_url,
@@ -149,6 +158,16 @@ def bind_shared_control_plane_url(
     payload["published_control_plane_url"] = normalized_url
     payload["updated_at"] = utc_timestamp()
     _write_shared_workspace_manifest(workspace, payload)
+    if str(preflight.get("status", "")) == "overridden":
+        _record_hosted_risk_event(
+            workspace,
+            action="bind_control_plane",
+            actor_id=str(actor.get("principal_id", "")),
+            subject=_control_plane_host(normalized_url),
+            finding_ids=_preflight_finding_ids(preflight),
+        )
+        payload = dict(payload)
+        payload["preflight"] = preflight
     return payload
 
 
@@ -330,10 +349,13 @@ def issue_shared_peer_bundle(
     output_file: Optional[str] = None,
     actor_id: str = DEFAULT_LOCAL_OPERATOR_ID,
     scopes: Optional[List[str]] = None,
+    expires_in_hours: Optional[int] = None,
+    allow_hosted_risk: bool = False,
 ) -> Dict[str, object]:
-    from cognisync.control_plane import DEFAULT_CONTROL_SCOPES, issue_control_plane_token
+    from cognisync.control_plane import DEFAULT_CONTROL_SCOPES, issue_control_plane_token, revoke_control_plane_token
+    from cognisync.hosted_hardening import enforce_hosted_action_preflight
 
-    require_access_role(workspace, actor_id, OPERATOR_ACTION_ROLES, "issue shared-workspace peer bundles")
+    actor = require_access_role(workspace, actor_id, OPERATOR_ACTION_ROLES, "issue shared-workspace peer bundles")
     payload = ensure_shared_workspace_manifest(workspace)
     control_plane_url = str(payload.get("published_control_plane_url", "")).strip()
     if not control_plane_url:
@@ -366,23 +388,59 @@ def issue_shared_peer_bundle(
         )
     if not requested_scopes:
         requested_scopes = list(DEFAULT_CONTROL_SCOPES.get(str(peer.get("role", "")), ["control.read"]))
-
-    token_payload, raw_token = issue_control_plane_token(
+    preflight = enforce_hosted_action_preflight(
         workspace,
-        principal_id=str(peer.get("peer_id", "")),
-        scopes=requested_scopes,
-        actor_id=actor_id,
-        description=f"shared-workspace bundle for {peer.get('peer_id', '')}",
+        "issue_peer_bundle",
+        {
+            "peer_id": str(peer.get("peer_id", "")),
+            "principal_id": str(peer.get("peer_id", "")),
+            "role": str(peer.get("role", "")),
+            "scopes": requested_scopes,
+            "expires_in_hours": expires_in_hours,
+            "capabilities": [str(item) for item in list(peer.get("capabilities", []))],
+        },
+        allow_hosted_risk=allow_hosted_risk,
     )
-    issued_at = utc_timestamp()
-    peer["last_bundle_issued_at"] = issued_at
-    peer["last_token_id"] = str(token_payload.get("token_id", ""))
-    peer["last_bundle_scopes"] = [str(item) for item in list(token_payload.get("scopes", []))]
-    peer["last_allowed_bundle_scopes"] = allowed_scopes
-    peer["updated_at"] = issued_at
-    payload["peers"] = _sorted_peers(peers)
-    payload["updated_at"] = issued_at
-    _write_shared_workspace_manifest(workspace, payload)
+
+    token_id = ""
+    try:
+        token_payload, raw_token = issue_control_plane_token(
+            workspace,
+            principal_id=str(peer.get("peer_id", "")),
+            scopes=requested_scopes,
+            actor_id=actor_id,
+            description=f"shared-workspace bundle for {peer.get('peer_id', '')}",
+            expires_in_hours=expires_in_hours,
+            allow_hosted_risk=allow_hosted_risk,
+            record_risk_event=False,
+        )
+        token_payload.pop("preflight", None)
+        token_id = str(token_payload.get("token_id", ""))
+        if str(preflight.get("status", "")) == "overridden":
+            _record_hosted_risk_event(
+                workspace,
+                action="issue_peer_bundle",
+                actor_id=str(actor.get("principal_id", "")),
+                subject=str(peer.get("peer_id", "")),
+                finding_ids=_preflight_finding_ids(preflight),
+            )
+        issued_at = utc_timestamp()
+        peer["last_bundle_issued_at"] = issued_at
+        peer["last_token_id"] = token_id
+        peer["last_bundle_scopes"] = [str(item) for item in list(token_payload.get("scopes", []))]
+        peer["last_bundle_expires_at"] = str(token_payload.get("expires_at", ""))
+        peer["last_allowed_bundle_scopes"] = allowed_scopes
+        peer["updated_at"] = issued_at
+        payload["peers"] = _sorted_peers(peers)
+        payload["updated_at"] = issued_at
+        _write_shared_workspace_manifest(workspace, payload)
+    except Exception:
+        if token_id:
+            try:
+                revoke_control_plane_token(workspace, token_id, actor_id=actor_id)
+            except Exception:
+                pass
+        raise
 
     bundle = {
         "workspace_id": str(payload.get("workspace_id", "")),
@@ -396,11 +454,14 @@ def issue_shared_peer_bundle(
         "token": raw_token,
         "token_id": str(token_payload.get("token_id", "")),
         "scopes": [str(item) for item in list(token_payload.get("scopes", []))],
+        "expires_at": str(token_payload.get("expires_at", "")),
         "issued_at": issued_at,
         "manifest_path": workspace.relative_path(workspace.shared_workspace_manifest_path),
     }
     if output_file:
         bundle["output_file"] = output_file
+    if str(preflight.get("status", "")) == "overridden":
+        bundle["preflight"] = preflight
     return bundle
 
 
@@ -663,8 +724,11 @@ def set_shared_trust_policy(
     require_secure_control_plane: Optional[bool] = None,
     allowed_control_plane_hosts: Optional[List[str]] = None,
     allowed_peer_capabilities: Optional[List[str]] = None,
+    allow_hosted_risk: bool = False,
 ) -> Dict[str, object]:
-    require_access_role(workspace, actor_id, OPERATOR_ACTION_ROLES, "update shared-workspace trust policy")
+    from cognisync.hosted_hardening import enforce_hosted_action_preflight
+
+    actor = require_access_role(workspace, actor_id, OPERATOR_ACTION_ROLES, "update shared-workspace trust policy")
     payload = ensure_shared_workspace_manifest(workspace)
     trust_policy = dict(payload.get("trust_policy", {}))
     if allow_remote_workers is not None:
@@ -691,10 +755,32 @@ def set_shared_trust_policy(
         trust_policy["allowed_control_plane_hosts"] = _normalize_control_plane_hosts(allowed_control_plane_hosts)
     if allowed_peer_capabilities is not None:
         trust_policy["allowed_peer_capabilities"] = _sorted_capabilities(allowed_peer_capabilities)
+    preflight = enforce_hosted_action_preflight(
+        workspace,
+        "set_trust_policy",
+        {
+            "require_secure_control_plane": bool(trust_policy.get("require_secure_control_plane", True)),
+            "allow_remote_workers": bool(trust_policy.get("allow_remote_workers", True)),
+            "max_peer_role": str(trust_policy.get("max_peer_role", "operator")),
+            "allowed_control_plane_hosts": list(trust_policy.get("allowed_control_plane_hosts", [])),
+            "allowed_peer_capabilities": list(trust_policy.get("allowed_peer_capabilities", [])),
+        },
+        allow_hosted_risk=allow_hosted_risk,
+    )
     _validate_shared_workspace_payload_against_trust_policy(payload, trust_policy)
     payload["trust_policy"] = trust_policy
     payload["updated_at"] = utc_timestamp()
     _write_shared_workspace_manifest(workspace, payload)
+    if str(preflight.get("status", "")) == "overridden":
+        _record_hosted_risk_event(
+            workspace,
+            action="set_trust_policy",
+            actor_id=str(actor.get("principal_id", "")),
+            subject="trust-policy",
+            finding_ids=_preflight_finding_ids(preflight),
+        )
+        payload = dict(payload)
+        payload["preflight"] = preflight
     return payload
 
 
@@ -911,6 +997,7 @@ def _sorted_peers(peers: List[Dict[str, object]]) -> List[Dict[str, object]]:
                 "last_bundle_issued_at": str(peer.get("last_bundle_issued_at", "")),
                 "last_token_id": str(peer.get("last_token_id", "")),
                 "last_bundle_scopes": [str(item) for item in list(peer.get("last_bundle_scopes", []))],
+                "last_bundle_expires_at": str(peer.get("last_bundle_expires_at", "")),
                 "sync_subscription": _normalize_sync_subscription(dict(peer.get("sync_subscription", {}))),
                 "updated_at": str(peer.get("updated_at", "")) or utc_timestamp(),
             }
@@ -1113,6 +1200,38 @@ def _validate_shared_workspace_payload_against_trust_policy(
             trust_policy,
             context_label=f"attached remote '{remote.get('remote_id', '')}'",
         )
+
+
+def _preflight_finding_ids(preflight: Dict[str, object]) -> List[str]:
+    return [
+        str(item.get("finding_id", ""))
+        for item in list(preflight.get("blocking_findings", []))
+        if str(item.get("finding_id", "")).strip()
+    ]
+
+
+def _record_hosted_risk_event(
+    workspace: "Workspace",
+    action: str,
+    actor_id: str,
+    subject: str,
+    finding_ids: List[str],
+) -> None:
+    from cognisync.control_plane import append_hosted_risk_event
+
+    append_hosted_risk_event(
+        workspace,
+        action=action,
+        actor_id=actor_id,
+        subject=subject,
+        finding_ids=finding_ids,
+        reason="allow_hosted_risk",
+    )
+
+
+def _control_plane_host(url: str) -> str:
+    parsed = urlparse(url)
+    return (parsed.hostname or url).strip().lower()
 
 
 def _revoke_peer_tokens(workspace: "Workspace", principal_id: str, reason: str) -> None:

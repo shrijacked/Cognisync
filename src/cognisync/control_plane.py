@@ -43,7 +43,12 @@ from cognisync.connectors import (
     sync_connector,
     unsubscribe_connector,
 )
-from cognisync.hosted_hardening import build_hosted_hardening_report, render_hosted_hardening_report
+from cognisync.hosted_hardening import (
+    HostedActionBlocked,
+    build_hosted_hardening_report,
+    enforce_hosted_action_preflight,
+    render_hosted_hardening_report,
+)
 from cognisync.jobs import (
     JobError,
     claim_next_job,
@@ -301,14 +306,31 @@ def issue_control_plane_token(
     actor_id: str = DEFAULT_LOCAL_OPERATOR_ID,
     description: str = "",
     expires_in_hours: Optional[int] = None,
+    allow_hosted_risk: bool = False,
+    record_risk_event: bool = True,
 ) -> tuple[Dict[str, object], str]:
     actor = require_access_role(workspace, actor_id, OPERATOR_ACTION_ROLES, "issue control-plane tokens")
     principal = require_access_role(workspace, principal_id, ("viewer", "editor", "reviewer", "operator"), "receive control-plane tokens")
     if expires_in_hours is not None and int(expires_in_hours) < 1:
         raise ControlPlaneError("Control-plane token expiry must be at least 1 hour.")
+    role = str(principal.get("role", ""))
+    if scopes:
+        normalized_scopes = sorted({str(item).strip() for item in scopes if str(item).strip()})
+    else:
+        normalized_scopes = sorted(DEFAULT_CONTROL_SCOPES.get(role, ["control.read"]))
+    preflight = enforce_hosted_action_preflight(
+        workspace,
+        "issue_token",
+        {
+            "principal_id": str(principal.get("principal_id", "")),
+            "role": role,
+            "scopes": normalized_scopes,
+            "expires_in_hours": expires_in_hours,
+        },
+        allow_hosted_risk=allow_hosted_risk,
+    )
     raw_token = f"cp_{secrets.token_hex(24)}"
     token_hash = _hash_token(raw_token)
-    normalized_scopes = sorted(set(scopes or DEFAULT_CONTROL_SCOPES.get(str(principal.get("role", "")), ["control.read"])))
     created_at = utc_timestamp()
     expires_at = ""
     if expires_in_hours is not None:
@@ -316,7 +338,7 @@ def issue_control_plane_token(
     token = {
         "token_id": f"token-{slugify(principal_id)[:24] or 'principal'}-{utc_timestamp().replace(':', '').replace('-', '')}",
         "principal_id": str(principal.get("principal_id", "")),
-        "role": str(principal.get("role", "")),
+        "role": role,
         "status": "active",
         "description": description.strip(),
         "created_at": created_at,
@@ -327,14 +349,65 @@ def issue_control_plane_token(
         "token_hash": token_hash,
         "scopes": normalized_scopes,
     }
+    if str(preflight.get("status", "")) == "overridden":
+        token["hosted_risk_override"] = {
+            "action": "issue_token",
+            "reason": "allow_hosted_risk",
+            "finding_ids": [
+                str(item.get("finding_id", ""))
+                for item in list(preflight.get("blocking_findings", []))
+                if str(item.get("finding_id", "")).strip()
+            ],
+        }
     payload = ensure_control_plane_manifest(workspace)
     tokens = [dict(item) for item in list(payload.get("tokens", []))]
     tokens.append(token)
     payload["tokens"] = _sorted_tokens(tokens)
+    if str(preflight.get("status", "")) == "overridden" and record_risk_event:
+        events = [dict(item) for item in list(payload.get("risk_events", [])) if isinstance(item, dict)]
+        events.append(
+            {
+                "event_id": f"risk-{secrets.token_hex(4)}",
+                "action": "issue_token",
+                "actor_id": str(actor.get("principal_id", "")),
+                "subject": str(principal.get("principal_id", "")),
+                "finding_ids": list(dict(token.get("hosted_risk_override", {})).get("finding_ids", [])),
+                "reason": "allow_hosted_risk",
+                "created_at": utc_timestamp(),
+            }
+        )
+        payload["risk_events"] = events
     _write_control_plane_manifest(workspace, payload)
     safe_token = dict(token)
     safe_token.pop("token_hash", None)
+    if str(preflight.get("status", "")) == "overridden":
+        safe_token["preflight"] = preflight
     return safe_token, raw_token
+
+
+def append_hosted_risk_event(
+    workspace: "Workspace",
+    action: str,
+    actor_id: str,
+    subject: str,
+    finding_ids: List[str],
+    reason: str,
+) -> Dict[str, object]:
+    payload = ensure_control_plane_manifest(workspace)
+    event = {
+        "event_id": f"risk-{secrets.token_hex(4)}",
+        "action": str(action).strip(),
+        "actor_id": str(actor_id).strip(),
+        "subject": str(subject).strip(),
+        "finding_ids": [str(item) for item in finding_ids if str(item).strip()],
+        "reason": str(reason).strip(),
+        "created_at": utc_timestamp(),
+    }
+    events = [dict(item) for item in list(payload.get("risk_events", [])) if isinstance(item, dict)]
+    events.append(event)
+    payload["risk_events"] = events
+    _write_control_plane_manifest(workspace, payload)
+    return event
 
 
 def revoke_control_plane_token(
@@ -824,6 +897,7 @@ def default_control_plane_manifest() -> Dict[str, object]:
             "job_subscriptions": [],
             "history": [],
         },
+        "risk_events": [],
         "summary": _build_summary([], []),
     }
 
@@ -872,6 +946,19 @@ def _normalize_control_plane_manifest(payload: Dict[str, object]) -> Dict[str, o
                 if isinstance(item, dict)
             ],
         },
+        "risk_events": [
+            {
+                "event_id": str(dict(item).get("event_id", "")),
+                "action": str(dict(item).get("action", "")),
+                "actor_id": str(dict(item).get("actor_id", "")),
+                "subject": str(dict(item).get("subject", "")),
+                "finding_ids": [str(finding_id) for finding_id in list(dict(item).get("finding_ids", []))],
+                "reason": str(dict(item).get("reason", "")),
+                "created_at": str(dict(item).get("created_at", "")),
+            }
+            for item in list(payload.get("risk_events", []))
+            if isinstance(item, dict)
+        ],
         "summary": _build_summary(invites, tokens),
     }
 
@@ -1541,15 +1628,17 @@ class _ControlPlaneHandler(BaseHTTPRequestHandler):
                     actor_id=str(actor.get("principal_id", "")),
                     description=str(payload.get("description", "")),
                     expires_in_hours=int(payload["expires_in_hours"]) if payload.get("expires_in_hours") is not None else None,
+                    allow_hosted_risk=bool(payload.get("allow_hosted_risk", False)),
                 )
-                self._send_json(
-                    200,
-                    {
-                        "actor": _serialize_actor(actor),
-                        "token": raw_token,
-                        "token_metadata": token_metadata,
-                    },
-                )
+                preflight = token_metadata.pop("preflight", None)
+                response_payload = {
+                    "actor": _serialize_actor(actor),
+                    "token": raw_token,
+                    "token_metadata": token_metadata,
+                }
+                if isinstance(preflight, dict):
+                    response_payload["preflight"] = preflight
+                self._send_json(200, response_payload)
                 return
             if parsed.path == "/api/tokens/revoke":
                 actor = self._authenticate(["control.admin"])
@@ -2011,7 +2100,7 @@ class _ControlPlaneHandler(BaseHTTPRequestHandler):
                 )
                 return
             if parsed.path == "/api/workers/release":
-                actor = self._authenticate(["control.read"])
+                actor = self._authenticate(["control.admin"])
                 actor = _require_control_admin_actor(
                     self._workspace,
                     actor,
@@ -2377,7 +2466,7 @@ class _ControlPlaneHandler(BaseHTTPRequestHandler):
                 self._send_json(200, {"actor": _serialize_actor(actor), "thread": thread})
                 return
             if parsed.path == "/api/share/set-policy":
-                actor = self._authenticate(["control.read"])
+                actor = self._authenticate(["control.admin"])
                 updated = set_shared_trust_policy(
                     self._workspace,
                     actor_id=str(actor.get("principal_id", "")),
@@ -2400,15 +2489,16 @@ class _ControlPlaneHandler(BaseHTTPRequestHandler):
                         if payload.get("allowed_peer_capabilities") is not None
                         else None
                     ),
+                    allow_hosted_risk=bool(payload.get("allow_hosted_risk", False)),
                 )
-                self._send_json(
-                    200,
-                    {
-                        "actor": _serialize_actor(actor),
-                        "trust_policy": dict(updated.get("trust_policy", {})),
-                        "summary": sharing_summary(self._workspace),
-                    },
-                )
+                response_payload = {
+                    "actor": _serialize_actor(actor),
+                    "trust_policy": dict(updated.get("trust_policy", {})),
+                    "summary": sharing_summary(self._workspace),
+                }
+                if isinstance(updated.get("preflight"), dict):
+                    response_payload["preflight"] = updated.get("preflight")
+                self._send_json(200, response_payload)
                 return
             if parsed.path == "/api/share/invite-peer":
                 actor = self._authenticate(["control.read"])
@@ -2474,14 +2564,19 @@ class _ControlPlaneHandler(BaseHTTPRequestHandler):
                 )
                 return
             if parsed.path == "/api/share/issue-peer-bundle":
-                actor = self._authenticate(["control.read"])
+                actor = self._authenticate(["control.admin"])
                 bundle = issue_shared_peer_bundle(
                     self._workspace,
                     peer_ref=str(payload.get("peer_ref", "")),
                     actor_id=str(actor.get("principal_id", "")),
                     scopes=[str(item) for item in list(payload.get("scopes", []))] or None,
+                    expires_in_hours=int(payload["expires_in_hours"]) if payload.get("expires_in_hours") is not None else None,
+                    allow_hosted_risk=bool(payload.get("allow_hosted_risk", False)),
                 )
-                self._send_json(200, {"actor": _serialize_actor(actor), "bundle": bundle})
+                response_payload = {"actor": _serialize_actor(actor), "bundle": bundle}
+                if isinstance(bundle.get("preflight"), dict):
+                    response_payload["preflight"] = bundle.get("preflight")
+                self._send_json(200, response_payload)
                 return
             if parsed.path == "/api/share/remotes/attach":
                 actor = self._authenticate(["control.read"])
@@ -2635,6 +2730,9 @@ class _ControlPlaneHandler(BaseHTTPRequestHandler):
             status = 403 if "permission" in message or "active member" in message else 400
             self._send_error(status, message)
             return
+        except HostedActionBlocked as error:
+            self._send_error(400, str(error), extra={"preflight": error.preflight})
+            return
         except ControlPlaneError as error:
             self._send_error(403, str(error))
             return
@@ -2677,5 +2775,8 @@ class _ControlPlaneHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def _send_error(self, status: int, message: str) -> None:
-        self._send_json(status, {"error": message})
+    def _send_error(self, status: int, message: str, extra: Optional[Dict[str, object]] = None) -> None:
+        payload = {"error": message}
+        if extra:
+            payload.update(extra)
+        self._send_json(status, payload)

@@ -70,6 +70,8 @@ class ObservabilityTests(unittest.TestCase):
                     [
                         "control-plane",
                         "issue-token",
+                        "--expires-in-hours",
+                        "24",
                         "local-operator",
                         "--workspace",
                         str(root),

@@ -1,5 +1,7 @@
 # Cognisync Hosted Hardening v1
 
+v1 is the read-only posture report. Hosted hardening v2, implemented in `docs/hosted-hardening-v2-plan.md`, adds the preflight that runs before token, peer-bundle, trust-policy, and control-plane bind actions.
+
 ## Summary
 
 This slice tightens the hosted-alpha story without pretending Cognisync is a finished SaaS platform. The goal is a read-only hardening report that operators can see from the existing control-plane status surfaces before they hand a workspace to remote peers or hosted workers.

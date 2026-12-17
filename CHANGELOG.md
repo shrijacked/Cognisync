@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- refused broad operator tokens and peer bundles that have no expiry unless the operator passes `--allow-hosted-risk`, and recorded that override without writing the raw token into the audit trail
+- rejected control-plane scopes the recipient role is not allowed to hold, and required `control.admin` for hosted trust-policy, peer-bundle, and worker-release mutations
+- blocked insecure control-plane policy changes that omit a host allowlist, and required an explicit override once hosts are named
+- reported expired worker sessions, stuck claimed jobs, and plaintext attached-remote tokens from the hosted hardening report, with an explicit release-and-requeue command
+- revoked a peer-bundle token when the shared-workspace manifest could not be saved after issuance
+- rewrote the README as an operator introduction and documented the hosted-alpha safety boundary in the operator workflows
 - added a Research Operator panel to `cognisync ui review`, so dashboard users can inspect research-run readiness, approve or request changes on research-step outputs, and finalize or rerun research from the served UI with the same reviewer/operator role gates as the CLI runtime
 - added hosted research-run status, hosted research-step review, and hosted research resume endpoints, so remote operators can inspect readiness, approve step artifacts, and finalize reviewed research runs over HTTP without falling back to a local shell
 - taught `cognisync research --resume` to finalize from approved checkpoint state without rerunning a model, so reviewed hosted or local `research-step` synthesis can flow through local validation and filing while explicit `--profile` resumes still act as deliberate adapter reruns

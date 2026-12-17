@@ -112,6 +112,25 @@ def build_notification_manifest(workspace: Workspace) -> Dict[str, object]:
                 ],
             }
         )
+    control_payload = _read_json(workspace.control_plane_manifest_path)
+    risk_events = [item for item in list(control_payload.get("risk_events", [])) if isinstance(item, dict)]
+    if risk_events:
+        notifications.append(
+            {
+                "id": "hosted-risk-override",
+                "kind": "hosted_risk_override",
+                "severity": "high",
+                "title": f"Hosted-alpha risk override used {len(risk_events)} time(s)",
+                "detail": "An operator explicitly accepted a hosted exposure. Review finding ids in the control-plane manifest.",
+                "path": workspace.relative_path(workspace.control_plane_manifest_path),
+                "related_paths": [
+                    str(item.get("action", ""))
+                    for item in risk_events[:8]
+                    if str(item.get("action", "")).strip()
+                ],
+            }
+        )
+
     for item in list(queue_payload.get("jobs", [])):
         if str(item.get("status", "")) != "failed":
             continue

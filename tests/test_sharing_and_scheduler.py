@@ -67,6 +67,8 @@ class SharingAndSchedulerTests(unittest.TestCase):
                         [
                             "share",
                             "issue-peer-bundle",
+                            "--expires-in-hours",
+                            "24",
                             "downstream",
                             "--workspace",
                             str(publisher_root),
@@ -176,6 +178,8 @@ class SharingAndSchedulerTests(unittest.TestCase):
                         [
                             "share",
                             "issue-peer-bundle",
+                            "--expires-in-hours",
+                            "24",
                             "downstream",
                             "--workspace",
                             str(publisher_root),
@@ -294,6 +298,8 @@ class SharingAndSchedulerTests(unittest.TestCase):
                     [
                         "share",
                         "issue-peer-bundle",
+                        "--expires-in-hours",
+                        "24",
                         "downstream",
                         "--workspace",
                         str(publisher_root),
@@ -357,6 +363,8 @@ class SharingAndSchedulerTests(unittest.TestCase):
                     [
                         "share",
                         "issue-peer-bundle",
+                        "--expires-in-hours",
+                        "24",
                         "downstream",
                         "--workspace",
                         str(publisher_root),
@@ -460,6 +468,8 @@ class SharingAndSchedulerTests(unittest.TestCase):
                     [
                         "share",
                         "issue-peer-bundle",
+                        "--expires-in-hours",
+                        "24",
                         "remote-ops",
                         "--workspace",
                         str(root),
@@ -495,6 +505,8 @@ class SharingAndSchedulerTests(unittest.TestCase):
                     [
                         "share",
                         "issue-peer-bundle",
+                        "--expires-in-hours",
+                        "24",
                         "remote-ops",
                         "--workspace",
                         str(root),
@@ -559,6 +571,8 @@ class SharingAndSchedulerTests(unittest.TestCase):
                     [
                         "share",
                         "issue-peer-bundle",
+                        "--expires-in-hours",
+                        "24",
                         "remote-ops",
                         "--workspace",
                         str(root),
@@ -820,6 +834,8 @@ class SharingAndSchedulerTests(unittest.TestCase):
                     [
                         "control-plane",
                         "issue-token",
+                        "--expires-in-hours",
+                        "24",
                         "local-operator",
                         "--workspace",
                         str(root),
@@ -917,6 +933,8 @@ class SharingAndSchedulerTests(unittest.TestCase):
                     [
                         "control-plane",
                         "issue-token",
+                        "--expires-in-hours",
+                        "24",
                         "local-operator",
                         "--workspace",
                         str(root),

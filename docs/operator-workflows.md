@@ -269,9 +269,10 @@ The command family:
 10. carries worker capability routing through `/api/jobs/run-next`, `/api/jobs/claim-next`, `/api/jobs/heartbeat`, and `/api/workers`, so remote workers can advertise what they handle, stay visible while polling, and expose their current job while the hosted queue respects that routing
 11. lets operators release a stale worker and immediately requeue its active lease, so hosted recovery can happen on demand instead of waiting for a lease timeout to expire
 12. exposes hosted research-step queueing through the same surface, so remote-eligible research assignments can be enqueued either by `research-step dispatch --hosted` or directly through `/api/jobs/enqueue/research-step` without inventing a second orchestration path
-13. renders a hosted hardening posture in `control-plane status`, covering long-lived tokens, broad operator tokens, permissive trust policy, stale active workers, queued hosted work, and high-severity notifications without changing runtime behavior
+13. renders a hosted hardening posture in `control-plane status`, covering long-lived tokens, broad operator tokens, permissive trust policy, stale active workers, queued hosted work, and high-severity notifications
+14. checks token issuance, peer-bundle issuance, trust-policy edits, and control-plane binds before those actions widen access
 
-This is intentionally a hosted-alpha surface, not a full SaaS backend. The filesystem remains canonical and the server is just another way to drive the same manifests.
+The filesystem remains canonical. `control-plane serve` is another way to drive the same manifests.
 
 The served API now covers a real remote review surface too:
 
@@ -297,6 +298,31 @@ The served API now covers a real remote review surface too:
 - `POST /api/jobs/run-next`, `claim-next`, and `heartbeat` now also accept `worker_capabilities`, and `GET /api/workers` persists those declared capabilities in the derived worker registry
 - `POST /api/workers/release` can now also requeue a stale worker's live lease immediately, so remote recovery can happen through the hosted surface instead of waiting for lease expiry
 - `POST /api/jobs/dispatch-next`, `complete`, and `fail` now support detached mirrored workers too, so remote operators can claim a job, execute it against a synced local mirror, and return only the resulting artifacts instead of asking the server process to do the work locally
+
+### Hosted-alpha safety
+
+Use a bounded token and a bounded peer bundle:
+
+```bash
+cognisync control-plane issue-token local-operator --scope control.read --scope jobs.run --expires-in-hours 12 --output-file token.json
+cognisync share issue-peer-bundle remote-ops --expires-in-hours 12 --output-file remote-ops.json
+```
+
+A broad operator token or peer bundle with mutation scopes and no expiry stops. The error includes the problem, the cause, the safer command, and `--allow-hosted-risk` when an override exists. Passing that flag records a `risk_events` entry in `.cognisync/control-plane.json` and a high-severity notification. The raw token and `token_hash` stay out of the report, the audit detail, and the preflight payload.
+
+Requested scopes have to fit the recipient role. HTTP trust-policy updates, peer-bundle issuance, and worker release require `control.admin` on the bearer token as well as an operator principal.
+
+Disabling HTTPS with an empty host allowlist is refused. Once specific hosts are listed, disabling HTTPS still requires `--allow-hosted-risk`. Binding `http://127.0.0.1` or `localhost` is allowed for a local server.
+
+Expired worker sessions and claimed jobs whose worker is missing or released show up in `control-plane status` with this recovery command:
+
+```bash
+cognisync control-plane release-worker <worker-id> --requeue-active-jobs
+```
+
+Attached remotes store the bearer token in `.cognisync/shared-workspace.json` so a later pull can authenticate. That copy is plaintext. Use a short expiry, keep the workspace directory private, and rotate the bundle when the remote should lose access. The hardening finding names the remote and does not print the token.
+
+Alpha boundary: no SSO, no encrypted secret store, no tenant isolation, and no automatic remote shutdown. Validation and filing remain on the workspace that owns the files.
 
 ### `worker remote`
 

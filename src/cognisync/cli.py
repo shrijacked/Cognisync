@@ -60,6 +60,7 @@ from cognisync.connectors import (
 )
 from cognisync.demo import DemoError, create_demo_workspace
 from cognisync.doctor import doctor_exit_code, render_doctor_report, run_doctor
+from cognisync.hosted_hardening import HostedActionBlocked
 from cognisync.evaluation import evaluate_research_runs, export_feedback_bundle
 from cognisync.exports import (
     ExportError,
@@ -180,6 +181,17 @@ from cognisync.workspace import Workspace
 
 def _workspace_from_arg(path_arg: str) -> Workspace:
     return Workspace(Path(path_arg))
+
+
+def _print_hosted_preflight(preflight: object) -> None:
+    if not isinstance(preflight, dict) or str(preflight.get("status", "")) != "overridden":
+        return
+    finding_ids = ", ".join(
+        str(item.get("finding_id", ""))
+        for item in list(preflight.get("blocking_findings", []))
+        if isinstance(item, dict) and str(item.get("finding_id", "")).strip()
+    )
+    print(f"Recorded hosted-risk override. Findings: {finding_ids}", file=sys.stderr)
 
 
 def _resolve_workspace_path_arg(workspace: Workspace, path_arg: str) -> Path:
@@ -802,10 +814,12 @@ def cmd_share_bind_control_plane(args: argparse.Namespace) -> int:
             workspace,
             url=args.url,
             actor_id=args.actor_id,
+            allow_hosted_risk=bool(args.allow_hosted_risk),
         )
-    except (AccessError, SharingError) as error:
+    except (AccessError, SharingError, HostedActionBlocked) as error:
         print(str(error), file=sys.stderr)
         return 2
+    _print_hosted_preflight(payload.get("preflight"))
     print(f"Bound shared control-plane URL to {payload['published_control_plane_url']}")
     print(f"Shared-workspace manifest: {workspace.shared_workspace_manifest_path}")
     return 0
@@ -882,12 +896,15 @@ def cmd_share_issue_peer_bundle(args: argparse.Namespace) -> int:
             output_file=output_file.as_posix(),
             actor_id=args.actor_id,
             scopes=list(args.scope or []),
+            expires_in_hours=args.expires_in_hours,
+            allow_hosted_risk=bool(args.allow_hosted_risk),
         )
-    except (AccessError, SharingError, ControlPlaneError) as error:
+    except (AccessError, SharingError, ControlPlaneError, HostedActionBlocked) as error:
         print(str(error), file=sys.stderr)
         return 2
     output_file.parent.mkdir(parents=True, exist_ok=True)
     output_file.write_text(json.dumps(bundle, indent=2, sort_keys=True), encoding="utf-8")
+    _print_hosted_preflight(bundle.get("preflight"))
     print(f"Wrote peer bundle to {output_file}")
     print(f"Shared-workspace manifest: {workspace.shared_workspace_manifest_path}")
     print(f"Control-plane manifest: {workspace.control_plane_manifest_path}")
@@ -981,11 +998,13 @@ def cmd_share_set_policy(args: argparse.Namespace) -> int:
             )
             if args.clear_allowed_peer_capabilities or args.allow_peer_capability
             else None,
+            allow_hosted_risk=bool(args.allow_hosted_risk),
         )
-    except (AccessError, SharingError) as error:
+    except (AccessError, SharingError, HostedActionBlocked) as error:
         print(str(error), file=sys.stderr)
         return 2
     trust_policy = dict(payload.get("trust_policy", {}))
+    _print_hosted_preflight(payload.get("preflight"))
     print("Updated shared-workspace trust policy.")
     print(f"allow_remote_workers: {trust_policy.get('allow_remote_workers', True)}")
     print(f"allow_sync_imports_from_peers: {trust_policy.get('allow_sync_imports_from_peers', True)}")
@@ -1245,10 +1264,12 @@ def cmd_control_plane_issue_token(args: argparse.Namespace) -> int:
             actor_id=args.actor_id,
             description=args.description,
             expires_in_hours=args.expires_in_hours,
+            allow_hosted_risk=bool(args.allow_hosted_risk),
         )
-    except (AccessError, ControlPlaneError) as error:
+    except (AccessError, ControlPlaneError, HostedActionBlocked) as error:
         print(str(error), file=sys.stderr)
         return 2
+    _print_hosted_preflight(token_metadata.pop("preflight", None))
 
     payload = {
         "token": token_value,
@@ -2832,6 +2853,7 @@ def build_parser() -> argparse.ArgumentParser:
     share_bind_parser.add_argument("url")
     share_bind_parser.add_argument("--workspace", default=".")
     share_bind_parser.add_argument("--actor-id", default=DEFAULT_LOCAL_OPERATOR_ID)
+    share_bind_parser.add_argument("--allow-hosted-risk", action="store_true")
     share_bind_parser.set_defaults(func=cmd_share_bind_control_plane)
 
     share_invite_parser = share_subparsers.add_parser(
@@ -2872,6 +2894,8 @@ def build_parser() -> argparse.ArgumentParser:
     share_issue_bundle_parser.add_argument("--workspace", default=".")
     share_issue_bundle_parser.add_argument("--output-file", required=True)
     share_issue_bundle_parser.add_argument("--scope", action="append", default=[])
+    share_issue_bundle_parser.add_argument("--expires-in-hours", type=int, default=None)
+    share_issue_bundle_parser.add_argument("--allow-hosted-risk", action="store_true")
     share_issue_bundle_parser.add_argument("--actor-id", default=DEFAULT_LOCAL_OPERATOR_ID)
     share_issue_bundle_parser.set_defaults(func=cmd_share_issue_peer_bundle)
 
@@ -2974,6 +2998,7 @@ def build_parser() -> argparse.ArgumentParser:
     share_set_policy_parser.add_argument("--allow-peer-capability", action="append", default=[])
     share_set_policy_parser.add_argument("--clear-allowed-peer-capabilities", action="store_true")
     share_set_policy_parser.add_argument("--actor-id", default=DEFAULT_LOCAL_OPERATOR_ID)
+    share_set_policy_parser.add_argument("--allow-hosted-risk", action="store_true")
     share_set_policy_parser.set_defaults(func=cmd_share_set_policy)
 
     share_subscribe_sync_parser = share_subparsers.add_parser(
@@ -3079,6 +3104,7 @@ def build_parser() -> argparse.ArgumentParser:
     control_plane_issue_token_parser.add_argument("--scope", action="append", default=[])
     control_plane_issue_token_parser.add_argument("--description", default="")
     control_plane_issue_token_parser.add_argument("--expires-in-hours", type=int, default=None)
+    control_plane_issue_token_parser.add_argument("--allow-hosted-risk", action="store_true")
     control_plane_issue_token_parser.add_argument("--output-file", default=None)
     control_plane_issue_token_parser.add_argument("--actor-id", default=DEFAULT_LOCAL_OPERATOR_ID)
     control_plane_issue_token_parser.set_defaults(func=cmd_control_plane_issue_token)

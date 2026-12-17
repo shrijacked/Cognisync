@@ -36,6 +36,7 @@ class ControlPlaneTests(unittest.TestCase):
                         "local-operator",
                         "--workspace",
                         str(root),
+                        "--allow-hosted-risk",
                     ]
                 ),
                 0,
@@ -68,6 +69,7 @@ class ControlPlaneTests(unittest.TestCase):
                         "local-operator",
                         "--workspace",
                         str(root),
+                        "--allow-hosted-risk",
                         "--output-file",
                         str(token_path),
                     ]
@@ -242,6 +244,8 @@ class ControlPlaneTests(unittest.TestCase):
                     [
                         "control-plane",
                         "issue-token",
+                        "--expires-in-hours",
+                        "24",
                         "editor-1",
                         "--workspace",
                         str(root),
@@ -343,6 +347,8 @@ class ControlPlaneTests(unittest.TestCase):
                     [
                         "share",
                         "issue-peer-bundle",
+                        "--expires-in-hours",
+                        "24",
                         "downstream",
                         "--workspace",
                         str(publisher_root),
@@ -372,6 +378,8 @@ class ControlPlaneTests(unittest.TestCase):
                     [
                         "control-plane",
                         "issue-token",
+                        "--expires-in-hours",
+                        "24",
                         "local-operator",
                         "--workspace",
                         str(follower_root),
@@ -438,6 +446,8 @@ class ControlPlaneTests(unittest.TestCase):
                         [
                             "share",
                             "issue-peer-bundle",
+                            "--expires-in-hours",
+                            "24",
                             "downstream",
                             "--workspace",
                             str(publisher_root),
@@ -525,6 +535,8 @@ class ControlPlaneTests(unittest.TestCase):
                     [
                         "control-plane",
                         "issue-token",
+                        "--expires-in-hours",
+                        "24",
                         "editor-1",
                         "--workspace",
                         str(root),
@@ -539,6 +551,8 @@ class ControlPlaneTests(unittest.TestCase):
                     [
                         "control-plane",
                         "issue-token",
+                        "--expires-in-hours",
+                        "24",
                         "reviewer-1",
                         "--workspace",
                         str(root),
@@ -553,6 +567,8 @@ class ControlPlaneTests(unittest.TestCase):
                     [
                         "control-plane",
                         "issue-token",
+                        "--expires-in-hours",
+                        "24",
                         "viewer-1",
                         "--workspace",
                         str(root),
@@ -715,6 +731,8 @@ class ControlPlaneTests(unittest.TestCase):
                     [
                         "control-plane",
                         "issue-token",
+                        "--expires-in-hours",
+                        "24",
                         "reviewer-1",
                         "--workspace",
                         str(root),
@@ -865,6 +883,8 @@ class ControlPlaneTests(unittest.TestCase):
                     [
                         "control-plane",
                         "issue-token",
+                        "--expires-in-hours",
+                        "24",
                         "reviewer-1",
                         "--workspace",
                         str(root),
@@ -879,6 +899,8 @@ class ControlPlaneTests(unittest.TestCase):
                     [
                         "control-plane",
                         "issue-token",
+                        "--expires-in-hours",
+                        "24",
                         "viewer-1",
                         "--workspace",
                         str(root),
@@ -1032,6 +1054,8 @@ class ControlPlaneTests(unittest.TestCase):
                     [
                         "control-plane",
                         "issue-token",
+                        "--expires-in-hours",
+                        "24",
                         "reviewer-1",
                         "--workspace",
                         str(root),
@@ -1121,6 +1145,8 @@ class ControlPlaneTests(unittest.TestCase):
                     [
                         "control-plane",
                         "issue-token",
+                        "--expires-in-hours",
+                        "24",
                         "local-operator",
                         "--workspace",
                         str(root),
@@ -1189,7 +1215,7 @@ class ControlPlaneTests(unittest.TestCase):
                 connection.request(
                     "POST",
                     "/api/share/unsubscribe-sync",
-                    body=json.dumps({"peer_ref": "remote-ops"}),
+                    body=json.dumps({"peer_ref": "remote-ops", "expires_in_hours": 24}),
                     headers={
                         "Authorization": f"Bearer {token_value}",
                         "Content-Type": "application/json",
@@ -1246,6 +1272,8 @@ class ControlPlaneTests(unittest.TestCase):
                     [
                         "control-plane",
                         "issue-token",
+                        "--expires-in-hours",
+                        "24",
                         "local-operator",
                         "--workspace",
                         str(root),
@@ -1328,6 +1356,8 @@ class ControlPlaneTests(unittest.TestCase):
                     [
                         "control-plane",
                         "issue-token",
+                        "--expires-in-hours",
+                        "24",
                         "local-operator",
                         "--workspace",
                         str(root),
@@ -1485,6 +1515,8 @@ class ControlPlaneTests(unittest.TestCase):
                     [
                         "control-plane",
                         "issue-token",
+                        "--expires-in-hours",
+                        "24",
                         "local-operator",
                         "--workspace",
                         str(root),
@@ -1499,6 +1531,8 @@ class ControlPlaneTests(unittest.TestCase):
                     [
                         "control-plane",
                         "issue-token",
+                        "--expires-in-hours",
+                        "24",
                         "reviewer-1",
                         "--workspace",
                         str(root),
@@ -1581,6 +1615,8 @@ class ControlPlaneTests(unittest.TestCase):
                     [
                         "control-plane",
                         "issue-token",
+                        "--expires-in-hours",
+                        "24",
                         "local-operator",
                         "--workspace",
                         str(root),
@@ -1595,6 +1631,8 @@ class ControlPlaneTests(unittest.TestCase):
                     [
                         "control-plane",
                         "issue-token",
+                        "--expires-in-hours",
+                        "24",
                         "reviewer-1",
                         "--workspace",
                         str(root),
@@ -1714,6 +1752,8 @@ class ControlPlaneTests(unittest.TestCase):
                     [
                         "control-plane",
                         "issue-token",
+                        "--expires-in-hours",
+                        "24",
                         "local-operator",
                         "--workspace",
                         str(root),
@@ -1728,6 +1768,8 @@ class ControlPlaneTests(unittest.TestCase):
                     [
                         "control-plane",
                         "issue-token",
+                        "--expires-in-hours",
+                        "24",
                         "reviewer-1",
                         "--workspace",
                         str(root),
@@ -1807,13 +1849,15 @@ class ControlPlaneTests(unittest.TestCase):
             workspace.initialize(name="Hosted Queue Role Workspace")
             self.assertEqual(main(["access", "grant", "reviewer-1", "reviewer", "--workspace", str(root)]), 0)
 
-            reviewer_token_path = Path(tmp) / "reviewer-token.json"
+            operator_token_path = Path(tmp) / "operator-token.json"
             self.assertEqual(
                 main(
                     [
                         "control-plane",
                         "issue-token",
-                        "reviewer-1",
+                        "--expires-in-hours",
+                        "24",
+                        "local-operator",
                         "--workspace",
                         str(root),
                         "--scope",
@@ -1821,12 +1865,18 @@ class ControlPlaneTests(unittest.TestCase):
                         "--scope",
                         "jobs.run",
                         "--output-file",
-                        str(reviewer_token_path),
+                        str(operator_token_path),
                     ]
                 ),
                 0,
             )
-            reviewer_token = json.loads(reviewer_token_path.read_text(encoding="utf-8"))["token"]
+            access_path = root / ".cognisync" / "access.json"
+            access_payload = json.loads(access_path.read_text(encoding="utf-8"))
+            for member in access_payload["members"]:
+                if member["principal_id"] == "local-operator":
+                    member["role"] = "reviewer"
+            access_path.write_text(json.dumps(access_payload, indent=2, sort_keys=True), encoding="utf-8")
+            reviewer_token = json.loads(operator_token_path.read_text(encoding="utf-8"))["token"]
 
             server = create_control_plane_server(workspace=workspace, host="127.0.0.1", port=0)
             thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -1899,6 +1949,8 @@ class ControlPlaneTests(unittest.TestCase):
                     [
                         "control-plane",
                         "issue-token",
+                        "--expires-in-hours",
+                        "24",
                         "local-operator",
                         "--workspace",
                         str(root),
@@ -2015,6 +2067,8 @@ class ControlPlaneTests(unittest.TestCase):
                     [
                         "control-plane",
                         "issue-token",
+                        "--expires-in-hours",
+                        "24",
                         "local-operator",
                         "--workspace",
                         str(root),
@@ -2138,6 +2192,8 @@ class ControlPlaneTests(unittest.TestCase):
                     [
                         "control-plane",
                         "issue-token",
+                        "--expires-in-hours",
+                        "24",
                         "local-operator",
                         "--workspace",
                         str(source_root),
@@ -2152,6 +2208,8 @@ class ControlPlaneTests(unittest.TestCase):
                     [
                         "control-plane",
                         "issue-token",
+                        "--expires-in-hours",
+                        "24",
                         "local-operator",
                         "--workspace",
                         str(target_root),
@@ -2264,6 +2322,8 @@ class ControlPlaneTests(unittest.TestCase):
                     [
                         "control-plane",
                         "issue-token",
+                        "--expires-in-hours",
+                        "24",
                         "local-operator",
                         "--workspace",
                         str(root),
@@ -2285,7 +2345,7 @@ class ControlPlaneTests(unittest.TestCase):
                 connection.request(
                     "POST",
                     "/api/jobs/enqueue/sync-export",
-                    body=json.dumps({"peer_ref": "remote-ops"}),
+                    body=json.dumps({"peer_ref": "remote-ops", "expires_in_hours": 24}),
                     headers={
                         "Authorization": f"Bearer {operator_token}",
                         "Content-Type": "application/json",
@@ -2314,6 +2374,8 @@ class ControlPlaneTests(unittest.TestCase):
                     [
                         "control-plane",
                         "issue-token",
+                        "--expires-in-hours",
+                        "24",
                         "local-operator",
                         "--workspace",
                         str(root),
@@ -2409,6 +2471,8 @@ class ControlPlaneTests(unittest.TestCase):
                     [
                         "control-plane",
                         "issue-token",
+                        "--expires-in-hours",
+                        "24",
                         "local-operator",
                         "--workspace",
                         str(root),
@@ -2453,7 +2517,7 @@ class ControlPlaneTests(unittest.TestCase):
                 connection.request(
                     "POST",
                     "/api/share/accept-peer",
-                    body=json.dumps({"peer_ref": "remote-ops"}),
+                    body=json.dumps({"peer_ref": "remote-ops", "expires_in_hours": 24}),
                     headers={
                         "Authorization": f"Bearer {operator_token}",
                         "Content-Type": "application/json",
@@ -2469,7 +2533,7 @@ class ControlPlaneTests(unittest.TestCase):
                 connection.request(
                     "POST",
                     "/api/share/issue-peer-bundle",
-                    body=json.dumps({"peer_ref": "remote-ops"}),
+                    body=json.dumps({"peer_ref": "remote-ops", "expires_in_hours": 24}),
                     headers={
                         "Authorization": f"Bearer {operator_token}",
                         "Content-Type": "application/json",
@@ -2526,6 +2590,8 @@ class ControlPlaneTests(unittest.TestCase):
                     [
                         "share",
                         "issue-peer-bundle",
+                        "--expires-in-hours",
+                        "24",
                         "remote-ops",
                         "--workspace",
                         str(root),
@@ -2599,6 +2665,8 @@ class ControlPlaneTests(unittest.TestCase):
                     [
                         "share",
                         "issue-peer-bundle",
+                        "--expires-in-hours",
+                        "24",
                         "remote-ops",
                         "--workspace",
                         str(root),
@@ -2646,6 +2714,8 @@ class ControlPlaneTests(unittest.TestCase):
                     [
                         "control-plane",
                         "issue-token",
+                        "--expires-in-hours",
+                        "24",
                         "local-operator",
                         "--workspace",
                         str(root),
@@ -2719,6 +2789,8 @@ class ControlPlaneTests(unittest.TestCase):
                     [
                         "control-plane",
                         "issue-token",
+                        "--expires-in-hours",
+                        "24",
                         "local-operator",
                         "--workspace",
                         str(root),
@@ -2821,6 +2893,8 @@ class ControlPlaneTests(unittest.TestCase):
                     [
                         "control-plane",
                         "issue-token",
+                        "--expires-in-hours",
+                        "24",
                         "local-operator",
                         "--workspace",
                         str(root),
@@ -2893,6 +2967,8 @@ class ControlPlaneTests(unittest.TestCase):
                     [
                         "control-plane",
                         "issue-token",
+                        "--expires-in-hours",
+                        "24",
                         "local-operator",
                         "--workspace",
                         str(root),
@@ -2964,11 +3040,15 @@ class ControlPlaneTests(unittest.TestCase):
                     [
                         "control-plane",
                         "issue-token",
+                        "--expires-in-hours",
+                        "24",
                         "local-operator",
                         "--workspace",
                         str(root),
                         "--scope",
                         "control.read",
+                        "--scope",
+                        "control.admin",
                         "--scope",
                         "jobs.claim",
                         "--output-file",
@@ -3065,6 +3145,8 @@ class ControlPlaneTests(unittest.TestCase):
                     [
                         "control-plane",
                         "issue-token",
+                        "--expires-in-hours",
+                        "24",
                         "local-operator",
                         "--workspace",
                         str(root),
@@ -3173,6 +3255,8 @@ class ControlPlaneTests(unittest.TestCase):
                     [
                         "control-plane",
                         "issue-token",
+                        "--expires-in-hours",
+                        "24",
                         "local-operator",
                         "--workspace",
                         str(server_root),
@@ -3292,6 +3376,8 @@ class ControlPlaneTests(unittest.TestCase):
                     [
                         "control-plane",
                         "issue-token",
+                        "--expires-in-hours",
+                        "24",
                         "local-operator",
                         "--workspace",
                         str(server_root),
@@ -3428,6 +3514,8 @@ class ControlPlaneTests(unittest.TestCase):
                     [
                         "control-plane",
                         "issue-token",
+                        "--expires-in-hours",
+                        "24",
                         "local-operator",
                         "--workspace",
                         str(server_root),
@@ -3605,6 +3693,8 @@ class ControlPlaneTests(unittest.TestCase):
                     [
                         "control-plane",
                         "issue-token",
+                        "--expires-in-hours",
+                        "24",
                         "local-operator",
                         "--workspace",
                         str(server_root),
@@ -3627,6 +3717,8 @@ class ControlPlaneTests(unittest.TestCase):
                     [
                         "control-plane",
                         "issue-token",
+                        "--expires-in-hours",
+                        "24",
                         "reviewer-1",
                         "--workspace",
                         str(server_root),
@@ -3790,6 +3882,8 @@ class ControlPlaneTests(unittest.TestCase):
                     [
                         "control-plane",
                         "issue-token",
+                        "--expires-in-hours",
+                        "24",
                         "local-operator",
                         "--workspace",
                         str(root),
@@ -3876,6 +3970,8 @@ class ControlPlaneTests(unittest.TestCase):
                     [
                         "control-plane",
                         "issue-token",
+                        "--expires-in-hours",
+                        "24",
                         "local-operator",
                         "--workspace",
                         str(server_root),
@@ -3992,6 +4088,8 @@ class ControlPlaneTests(unittest.TestCase):
                     [
                         "control-plane",
                         "issue-token",
+                        "--expires-in-hours",
+                        "24",
                         "local-operator",
                         "--workspace",
                         str(server_root),
@@ -4136,6 +4234,8 @@ class ControlPlaneTests(unittest.TestCase):
                     [
                         "control-plane",
                         "issue-token",
+                        "--expires-in-hours",
+                        "24",
                         "local-operator",
                         "--workspace",
                         str(server_root),
@@ -4247,6 +4347,8 @@ class ControlPlaneTests(unittest.TestCase):
                     [
                         "control-plane",
                         "issue-token",
+                        "--expires-in-hours",
+                        "24",
                         "local-operator",
                         "--workspace",
                         str(root),
@@ -4398,6 +4500,8 @@ class ControlPlaneTests(unittest.TestCase):
                     [
                         "control-plane",
                         "issue-token",
+                        "--expires-in-hours",
+                        "24",
                         "local-operator",
                         "--workspace",
                         str(root),

@@ -168,6 +168,22 @@ def build_audit_manifest(workspace: Workspace, limit: int = 200) -> Dict[str, ob
                 "path": workspace.relative_path(workspace.control_plane_manifest_path),
             }
         )
+    for risk_event in list(control_plane_payload.get("risk_events", [])):
+        if not isinstance(risk_event, dict):
+            continue
+        finding_ids = ", ".join(str(item) for item in list(risk_event.get("finding_ids", [])) if str(item).strip())
+        events.append(
+            {
+                "event_kind": "control_plane",
+                "category": "hosted_risk_override",
+                "label": f"{risk_event.get('action', '')}:{risk_event.get('subject', '')} ({risk_event.get('reason', '')})",
+                "status": "overridden",
+                "generated_at": str(risk_event.get("created_at", "")),
+                "path": workspace.relative_path(workspace.control_plane_manifest_path),
+                "actor_id": str(risk_event.get("actor_id", "")),
+                "detail": finding_ids,
+            }
+        )
 
     for connector in list_connectors(workspace):
         events.append(
